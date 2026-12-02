@@ -11,6 +11,11 @@ Without a serial console, the screen and USB tell you how far the boot got:
 | Reborn's rescue screen "missing/invalid internal Y2ROOT/Y2DATA" | Reborn's unpatched boot image | Install the patched one (`roms/reborn/install.sh` does it; `patch_bootimg.py` by hand) |
 | `Initramfs unpacking failed: read error` (serial) | Ramdisk changed without updating the device tree | Use `patch_bootimg.py`, which updates `linux,initrd-end` |
 
+**The boot logo is your eMMC's.** LK draws the LOGO partition, which comes from the copy of your
+own eMMC (card offset 0x5800000), so you see whatever your Y2 showed before: the Innioasis logo, or
+a custom ROM's (for example Classy's) if one was installed. Nothing in this repository contains a
+logo; the ROM's own splash follows once its kernel starts.
+
 After an LK hang the card can be left in a state the BootROM can't read (`System halt!`): take the
 card out, put it back, then press reset. After `System halt!` only reset (or a long power press)
 helps; replugging USB doesn't.

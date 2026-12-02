@@ -38,6 +38,23 @@ Needs the y2-sdboot Reborn boot image (it starts `/data/y2sd/init.d/*`) and Inte
 4. Reboot the Y2 (or `/data/y2sd/init.d/S95y2-sync start`). Logs: `/data/y2sd/sync/y2-sync.log` and
    `syncthing.log`.
 
+## Web interface
+
+Syncthing's web interface lets you accept devices, share folders and watch progress. Reborn's
+SSH server doesn't allow port forwarding, so let it listen on the network, with HTTPS and a login
+(over SSH, once):
+
+```sh
+cd /data/y2sd/sync; C="./syncthing cli --home=/data/y2sd/sync/home config gui"
+$C user set admin; $C password set '<a password>'; $C raw-use-tls set true; $C raw-address set 0.0.0.0:8384
+kill $(cat /run/y2sd-syncthing.pid)          # the watcher starts it again within 20 s
+```
+
+Then open `https://10.42.0.1:8384` over USB, or `https://<the Y2's Wi-Fi address>:8384` from your
+network (the certificate is self-signed: accept it once). It is only there while Syncthing runs,
+that is while the Y2 charges with Wi-Fi up. To keep it to the USB cable only, use
+`raw-address set 10.42.0.1:8384` instead.
+
 The first sync can also run over the USB cable: Syncthing finds the computer on the USB network by
 itself (start it by hand as in step 3 and leave it running).
 
