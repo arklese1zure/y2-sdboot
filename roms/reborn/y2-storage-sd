@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Read-only resolver shared with the installed system. Output a device only when
+# host, media type, capacity, geometry and filesystem identity all agree.
+#
+# Y2 SD-boot variant: this unit's eMMC is permanently read-only, so root and data live
+# on the SD card (mmc@11240000). On the SD host a partition is accepted by filesystem
+# type, label and UUID alone (the eMMC geometry checks do not apply there). The eMMC
+# path below is unchanged.
+y2_find_partition() {
+    wanted_label=$1 wanted_uuid=$2 wanted_start=$3 wanted_size=$4
+    found=
+    for entry in /sys/class/block/*; do
+        [ -f "$entry/partition" ] || continue
+        path=$(readlink -f "$entry") || continue
+        case "$path" in
+        */11240000.mmc/*/block/*/*)
+            parent=${path%/*}
+            [ "$(cat "$parent/device/type" 2>/dev/null)" = SD ] || continue
+            ;;
+        */11230000.mmc/*/block/*/*)
+            parent=${path%/*}
+            [ "$(cat "$parent/device/type" 2>/dev/null)" = MMC ] || continue
+            [ "$(cat "$parent/removable" 2>/dev/null)" = 0 ] || continue
+            case "$(cat "$parent/size" 2>/dev/null)" in 15203328|15269888) ;; *) continue;; esac
+            [ "$(cat "$entry/start" 2>/dev/null)" = "$wanted_start" ] || continue
+            [ "$(cat "$entry/size" 2>/dev/null)" = "$wanted_size" ] || continue
+            ;;
+        *) continue;;
+        esac
+        dev=/dev/${entry##*/}
+        [ "$(blkid -p -s TYPE -o value "$dev" 2>/dev/null)" = ext4 ] || continue
+        [ "$(blkid -p -s LABEL -o value "$dev" 2>/dev/null)" = "$wanted_label" ] || continue
+        [ "$(blkid -p -s UUID -o value "$dev" 2>/dev/null)" = "$wanted_uuid" ] || continue
+        [ -z "$found" ] || return 1
+        found=$dev
+    done
+    [ -n "$found" ] || return 1
+    printf '%s\n' "$found"
+}
+
+# Y2 SD-boot: Internal Storage (Y2MEDIA) on the SD card. y2-platform accepts Y2MEDIA only on
+# the eMMC controller, at start 3742720 with exactly 11460608 sectors. When the card has an ext4
+# Y2MEDIA partition at that start, init calls this with the new root mounted: it copies the
+# known y2-platform to /run, swaps the eMMC controller name for the SD one (two places) and its
+# Y2MEDIA size for this partition's (8 digits), and bind-mounts the copy over the original.
+# Y2ROOT itself is never written. An unknown y2-platform (after an update) or anything
+# unexpected leaves the shipped binary in place: no Internal Storage, nothing else changes.
+y2_sd_media() {
+    # The ramdisk links only some busybox applets: call the others through busybox.
+    bb=/bin/busybox
+    bin=$1/usr/sbin/y2-platform out=/run/y2/y2-platform-sd media= size=
+    for entry in /sys/class/block/*; do
+        [ -f "$entry/partition" ] || continue
+        case "$(readlink -f "$entry")" in */11240000.mmc/*/block/*/*) ;; *) continue;; esac
+        [ "$(cat "$entry/start" 2>/dev/null)" = 3742720 ] || continue
+        dev=/dev/${entry##*/}
+        [ "$(blkid -p -s TYPE -o value "$dev" 2>/dev/null)" = ext4 ] || continue
+        [ "$(blkid -p -s LABEL -o value "$dev" 2>/dev/null)" = Y2MEDIA ] || continue
+        [ "$(blkid -p -s UUID -o value "$dev" 2>/dev/null)" = 79324c69-6e75-4801-8000-000000000103 ] || continue
+        [ -z "$media" ] || { echo 'Y2SD-MEDIA: more than one Y2MEDIA, left off' > /dev/kmsg; return 0; }
+        media=$dev size=$(cat "$entry/size")
+    done
+    [ -n "$media" ] || return 0
+    [ "${#size}" = 8 ] || { echo "Y2SD-MEDIA: $media size $size is not 8 digits, left off" > /dev/kmsg; return 0; }
+    sum=$($bb sha256sum "$bin" | $bb cut -d' ' -f1)
+    case "$sum" in
+    c152cf2d9ff4ad5d818d3e63013fdd5d85c1b14e3cf3fe6c3a21bb8ae8d9dc3e)   # 1.0.0-beta.9.3.46
+        at_part=3901755 at_ctl=4279825 at_size=3868032 ;;
+    *) echo "Y2SD-MEDIA: unknown y2-platform $sum, left off" > /dev/kmsg; return 0 ;;
+    esac
+    cp "$bin" "$out" || return 0
+    y2_sd_put() {  # offset old new
+        [ "$($bb dd if="$out" bs=1 skip="$1" count=${#2} 2>/dev/null)" = "$2" ] || return 1
+        printf '%s' "$3" | $bb dd of="$out" bs=1 seek="$1" conv=notrunc 2>/dev/null
+        [ "$($bb dd if="$out" bs=1 skip="$1" count=${#3} 2>/dev/null)" = "$3" ]
+    }
+    if y2_sd_put "$at_part" 11230000.mmc 11240000.mmc &&
+       y2_sd_put "$at_ctl" 11230000.mmc 11240000.mmc &&
+       y2_sd_put "$at_size" 11460608 "$size" &&
+       $bb chmod 755 "$out" && mount --bind "$out" "$bin"; then
+        mount -o remount,bind,ro "$bin" 2>/dev/null || :
+        echo "Y2SD-MEDIA: y2-platform patched for $media ($size sectors)" > /dev/kmsg
+    else
+        $bb rm -f "$out"
+        echo 'Y2SD-MEDIA: patch failed, shipped y2-platform kept' > /dev/kmsg
+    fi
+}
+
+# Y2 SD-boot: owner services from Y2DATA. If /data/y2sd/init.d holds executable S* scripts,
+# init calls this with the new root mounted: /etc/init.d is copied to /run/y2/init.d-sd, one
+# S99y2sd entry is added that runs those scripts (start in order, stop in reverse), and the copy
+# is bind-mounted over /etc/init.d, so Reborn's rcS/rcK run them. Y2ROOT is never written; the
+# scripts live on Y2DATA, so they survive Reborn updates and change without a new boot image.
+y2_sd_services() {
+    bb=/bin/busybox
+    src=$1/data/y2sd/init.d dst=/run/y2/init.d-sd
+    found=
+    for s in "$src"/S*; do [ -f "$s" ] && [ -x "$s" ] && found=1; done
+    [ -n "$found" ] || return 0
+    $bb rm -rf "$dst"
+    cp -a "$1/etc/init.d" "$dst" || return 0
+    cat > "$dst/S99y2sd" <<'EOS'
+#!/bin/sh
+# Added at boot by the Y2 SD-boot image: runs /data/y2sd/init.d/S* (owner services on Y2DATA).
+case "$1" in
+start) for s in /data/y2sd/init.d/S*; do [ -x "$s" ] && "$s" start; done ;;
+stop) for s in $(ls -r /data/y2sd/init.d/S* 2>/dev/null); do [ -x "$s" ] && "$s" stop; done ;;
+esac
+exit 0
+EOS
+    $bb chmod 755 "$dst/S99y2sd"
+    if mount --bind "$dst" "$1/etc/init.d"; then
+        mount -o remount,bind,ro "$1/etc/init.d" 2>/dev/null || :
+        echo 'Y2SD-SERVICES: /data/y2sd/init.d added to the boot services' > /dev/kmsg
+    else
+        echo 'Y2SD-SERVICES: bind mount failed, services not added' > /dev/kmsg
+    fi
+}

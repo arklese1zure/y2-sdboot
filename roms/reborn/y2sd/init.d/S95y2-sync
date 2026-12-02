@@ -1,0 +1,19 @@
+#!/bin/sh
+# Start/stop the sync watcher (y2sd/sync/y2-sync.sh). Run by the boot image's y2sd service
+# hook from /data/y2sd/init.d, after Reborn (S90) has started.
+D=/data/y2sd/sync
+PIDFILE=/run/y2sd-sync.pid
+case "$1" in
+start)
+    [ -x "$D/y2-sync.sh" ] && [ -x "$D/syncthing" ] || exit 0
+    start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- "$D/y2-sync.sh"
+    ;;
+stop)
+    start-stop-daemon -K -p "$PIDFILE" -s TERM 2>/dev/null || :
+    # the watcher stops syncthing on TERM; wait for it briefly
+    i=0; while [ -e /run/y2sd-syncthing.pid ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
+    rm -f "$PIDFILE"
+    ;;
+restart) "$0" stop; "$0" start ;;
+*) echo "usage: $0 start|stop|restart"; exit 2 ;;
+esac

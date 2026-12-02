@@ -1,0 +1,8 @@
+# never commit dumps, images or build output
+dumps/
+*.bin
+*.img
+*.img.*
+build/
+roms/reborn/factory/build/
+__pycache__/

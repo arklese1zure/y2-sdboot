@@ -1,0 +1,14 @@
+name: ROM support
+description: A ROM you'd like to boot from the SD card, or one you got working
+labels: [rom]
+body:
+  - type: input
+    id: rom
+    attributes:
+      label: ROM (name, version, link)
+    validations: { required: true }
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Where it keeps its system/data, kernel version, what you tried.

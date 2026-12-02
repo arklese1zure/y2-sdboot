@@ -1,0 +1,46 @@
+--- a/tools/connectivity/factory.c
++++ b/tools/connectivity/factory.c
+@@ -255,6 +255,35 @@
+ 	}
+ 	ext2fs_close(fs); close(memory);
+ }
++/* Y2 SD-boot variant: on this unit Y2ROOT/Y2DATA live on the SD card (the eMMC is
++ * permanently read-only), so the mounted-partition identification above cannot
++ * find the eMMC. Fall back to the eMMC itself: a whole MMC disk (not a partition)
++ * on the eMMC controller with exactly the production logical size, opened
++ * read-only and verified again on the open descriptor. */
++static int open_factory_emmc(void)
++{
++	char link[PATH_MAX], path[PATH_MAX], type[16], device[64], node[64], newline, extra;
++	unsigned dev_major, dev_minor, index; uint64_t size; struct stat disk;
++	for (index = 0; index < 8; index++) {
++		snprintf(link, sizeof(link), "/sys/class/block/mmcblk%u", index);
++		if (!realpath(link, path) || !strstr(path, "/11230000.mmc/")) continue;
++		char probe[PATH_MAX + 16]; struct stat st;
++		snprintf(probe, sizeof(probe), "%s/partition", path);
++		if (!stat(probe, &st)) continue;
++		if (factory_sysfs(path, "device/type", type, sizeof(type)) || strcmp(type, "MMC\n")) continue;
++		if (factory_sysfs(path, "dev", device, sizeof(device)) ||
++		    sscanf(device, "%u:%u%c%c", &dev_major, &dev_minor, &newline, &extra) != 3 || newline != '\n') continue;
++		snprintf(node, sizeof(node), "/dev/mmcblk%u", index);
++		int fd = open(node, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
++		if (fd < 0) continue;
++		if (fstat(fd, &disk) || !S_ISBLK(disk.st_mode) || disk.st_rdev != makedev(dev_major, dev_minor) ||
++		    ioctl(fd, BLKGETSIZE64, &size) || size != DISK_BYTES) { close(fd); continue; }
++		fprintf(stderr, "y2-factory: SD boot: using %s (eMMC controller, %llu bytes, read-only)\n",
++			node, (unsigned long long)size);
++		return fd;
++	}
++	return -1;
++}
+ int main(int argc, char **argv)
+ {
+ 	const char *images = NULL;
+@@ -288,6 +317,7 @@
+ 	int disk = -1;
+ 	if (!images) {
+ 		disk = open_factory_disk();
++		if (disk < 0) disk = open_factory_emmc();
+ 		if (disk < 0) fail("mounted production eMMC identity/geometry mismatch");
+ 		read_exact(disk, nvram, NVRAM_BYTES, 0x400000);
+ 	} else {

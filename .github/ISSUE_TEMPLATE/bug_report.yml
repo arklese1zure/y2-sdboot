@@ -1,0 +1,35 @@
+name: Bug / card doesn't boot
+description: Something failed while building, installing or booting a card
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, and what the Y2 did (screen, USB IDs from lsusb, how long it took).
+    validations: { required: true }
+  - type: textarea
+    id: check
+    attributes:
+      label: build_bootchain.py --check output
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes:
+      label: Full output of the failing command
+      render: text
+  - type: input
+    id: rom
+    attributes:
+      label: ROM and version
+      placeholder: Y2Linux 1.0.0-beta.9.3.46
+  - type: input
+    id: card
+    attributes:
+      label: SD card (brand, size)
+  - type: textarea
+    id: uart
+    attributes:
+      label: Serial log (if you have one)
+      render: text

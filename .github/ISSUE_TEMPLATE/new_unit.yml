@@ -1,0 +1,20 @@
+name: New unit or firmware
+description: Report a Y2 whose dumps the patches don't recognise (or do!)
+labels: [new-unit]
+body:
+  - type: textarea
+    id: check
+    attributes:
+      label: build_bootchain.py --check output
+      description: Hashes only. Please never attach boot1.bin / user96.bin.
+      render: text
+    validations: { required: true }
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware the Y2 ran before the eMMC failed (if known)
+      placeholder: e.g. Innioasis 3.2.8, Classy ROM, Rockbox...
+  - type: textarea
+    id: symptoms
+    attributes:
+      label: What the eMMC failure looked like

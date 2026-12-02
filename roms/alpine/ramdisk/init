@@ -1,0 +1,124 @@
+#!/sbin/busybox sh
+# Y2 SD ramdisk v6: stock kernel 3.4.67 -> this init -> Alpine on mmcblk1p2
+B=/sbin/busybox
+$B mkdir -p /proc /sys /dev /mnt/sd /mnt/root /tmp
+$B mount -t proc proc /proc
+$B mount -t sysfs sysfs /sys
+$B mount -t devtmpfs devtmpfs /dev 2>/dev/null || $B mount -t tmpfs -o mode=755 tmpfs /dev
+[ -c /dev/console ] || $B mknod /dev/console c 5 1
+for n in "null 1 3" "zero 1 5" "full 1 7" "random 1 8" "urandom 1 9" "tty 5 0"; do
+    set -- $n; [ -e /dev/$1 ] || $B mknod /dev/$1 c $2 $3
+done
+$B --install -s /sbin
+export PATH=/sbin:/usr/sbin:/usr/bin:/bin   # /sbin = ramdisk; the rest is for commands run via chroot
+exec </dev/console >/dev/console 2>&1
+echo
+echo "==== Y2 SD RAMDISK v6 init ===="
+cat /proc/cmdline
+
+# block/char nodes from sysfs (in case devtmpfs is missing)
+node() {  # class name type
+    n=0
+    while [ ! -e /sys/class/$1/$2/dev ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n+1)); done
+    [ -e /sys/class/$1/$2/dev ] || { echo "no $2"; return 1; }
+    [ -e /dev/$2 ] || { IFS=: read ma mi < /sys/class/$1/$2/dev; mknod /dev/$2 $3 $ma $mi; }
+}
+node block mmcblk1p1 b
+node block mmcblk1p2 b
+node tty ttyMT0 c
+mkdir -p /dev/graphics
+[ -e /dev/graphics/fb0 ] || { node graphics fb0 c && mv /dev/fb0 /dev/graphics/fb0; }
+for i in 0 1 2 3; do node input event$i c; done
+mkdir -p /dev/input; for i in 0 1 2 3; do [ -e /dev/event$i ] && mv /dev/event$i /dev/input/; done
+
+# ---- USB gadget: RNDIS (network) + CDC ACM (serial shell on ttyGS0)
+G=/sys/class/android_usb/android0
+gadget() {  # functions idProduct class
+    echo 0 > $G/enable
+    echo 0BB4 > $G/idVendor; echo $2 > $G/idProduct
+    echo Y2SDBOOT > $G/iSerial 2>/dev/null
+    echo 1 > $G/f_acm/instances 2>/dev/null
+    echo $1 > $G/functions
+    echo $3 > $G/bDeviceClass
+    echo 1 > $G/enable
+}
+if [ -d $G ]; then
+    echo 02:59:32:00:00:02 > $G/f_rndis/ethaddr
+    echo 1 > $G/f_rndis/wceis
+    echo MediaTek > $G/f_rndis/manufacturer
+    echo 0BB4 > $G/f_rndis/vendorID
+    gadget rndis,acm 0C05 0
+    echo "usb rndis+acm gadget enabled"
+else
+    echo "no android_usb gadget"
+fi
+
+mount -t vfat /dev/mmcblk1p1 /mnt/sd && echo "p1 mounted"
+mount -t ext4 -o noatime /dev/mmcblk1p2 /mnt/root && echo "p2 mounted"
+L=/mnt/sd/y2/ramdisk-boot.txt
+mkdir -p /mnt/sd/y2
+{ echo "=== boot, uptime $(cat /proc/uptime)"; cat /proc/cmdline; cat /proc/version; mount; } >> $L
+dmesg > /mnt/sd/y2/ramdisk-dmesg.txt
+sync
+
+( sleep 20; { echo "=== +20s"; ls -l /dev/ttyMT* ; cat /proc/tty/driver/* 2>&1; cat /proc/consoles 2>&1; ps; } >> $L 2>&1; sync ) &
+echo 1 4 1 7 > /proc/sys/kernel/printk
+
+A=/mnt/root/alpine
+if [ -e $A/bin/busybox ]; then   # /bin/sh there is an absolute symlink
+    mount -t proc proc $A/proc
+    mount -t sysfs sysfs $A/sys
+    mount -o bind /dev $A/dev
+    mount -t tmpfs tmpfs $A/tmp
+    mkdir -p $A/mnt/sd; mount -o bind /mnt/sd $A/mnt/sd
+    echo 255 > /sys/class/leds/lcd-backlight/brightness
+    # UI on the screen: y2ui if installed (restarted when it exits), else the colour bars
+    if [ -f $A/root/y2ui/y2ui.py ]; then
+        ( while true; do
+            chroot $A /usr/bin/python3 /root/y2ui/y2ui.py > $A/tmp/y2ui.log 2>&1
+            echo "$(cut -d' ' -f1 /proc/uptime) y2ui exited ($?), restarting" >> $L; sync; sleep 2
+        done ) &
+    elif [ -x $A/usr/bin/python3 ]; then
+        cp /etc/y2-hello.py $A/tmp/ && chroot $A /usr/bin/python3 /tmp/y2-hello.py >> $L 2>&1 &
+    fi
+    echo "alpine ready" >> $L; sync
+    # ---- network over USB: DHCP from the PC (NetworkManager "shared", 10.42.0.1), else serial only
+    (
+        N=/mnt/sd/y2/usbnet.txt
+        nlog() { echo "$(cut -d' ' -f1 /proc/uptime) $*" >> $N; sync; }
+        nlog "=== boot (rd6)"
+        n=0; while [ ! -d /sys/class/net/rndis0 ] && [ $n -lt 10 ]; do sleep 1; n=$((n+1)); done
+        if [ -d /sys/class/net/rndis0 ]; then
+            ip link set rndis0 address 02:59:32:00:00:13   # fixed MAC -> same DHCP lease every boot
+            ip link set rndis0 up
+            # keep asking: the PC side (NetworkManager) may come up later than we do
+            until chroot $A udhcpc -i rndis0 -t 5 -T 3 -n -q >/dev/null 2>&1; do
+                nlog "dhcp: no answer yet"; sleep 5
+            done
+            nlog "dhcp ok: $(ip -4 addr show rndis0 | grep inet)"
+            gw=$(ip route | awk '/default/ {print $3; exit}')
+            ping -c 2 -W 2 ${gw:-10.42.0.1} >> $N 2>&1 && nlog "ping $gw ok" || nlog "ping $gw failed"
+            # clock (no RTC time without Android): NTP, needed for HTTPS (apk)
+            for t in 1 2 3 4 5 6; do
+                chroot $A ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 && { nlog "ntp ok: $(date)"; break; }
+                nlog "ntp try $t failed"; sleep 5
+            done
+            # SSH: key login only (authorized_keys in Alpine's /root/.ssh)
+            [ -x $A/usr/sbin/dropbear ] && chroot $A /usr/sbin/dropbear -R -s -p 22 && nlog "dropbear started"
+        else
+            nlog "no rndis0, back to serial only"
+            gadget acm 0C02 2
+        fi
+    ) &
+    ( while true; do
+        node tty ttyGS0 c >/dev/null 2>&1 && setsid sh -c "exec chroot $A /bin/sh -l <>/dev/ttyGS0 >&0 2>&1"
+        sleep 1
+    done ) &
+    while true; do
+        setsid sh -c "exec chroot $A /bin/sh -l <>/dev/ttyMT0 >&0 2>&1"
+        sleep 1
+    done
+else
+    echo "no Alpine at $A" | tee -a $L; sync
+    while true; do setsid sh -c 'exec sh <>/dev/ttyMT0 >&0 2>&1'; sleep 1; done
+fi
