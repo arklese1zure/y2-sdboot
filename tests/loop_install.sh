@@ -17,9 +17,9 @@ echo YES | "$TOP/roms/reborn/install.sh" "$L" "${ARGS[@]}"
 
 echo "== checks"
 fail=0; ok() { echo "  ok   $*"; }; bad() { echo "  FAIL $*"; fail=1; }
-dd if="$L" bs=1M count=1 status=none | head -c 10 | grep -q SDMMC_BOOT && ok "SDMMC_BOOT header" || bad "SDMMC_BOOT header"
+[ "$(dd if="$L" bs=1 count=10 status=none)" = SDMMC_BOOT ] && ok "SDMMC_BOOT header" || bad "SDMMC_BOOT header"
 has_v1_preloader "$L" && ok "preloader v1 marker" || bad "preloader v1 marker"
-dd if="$L" bs=512 skip=$((0x3120000 / 512)) count=1000 status=none | grep -aq 'SD-LK v3 ok' && ok "LK v3 at 0x3120000" || bad "LK v3"
+[ "$(dd if="$L" bs=512 skip=$((0x3120000 / 512)) count=1000 status=none | grep -ac 'SD-LK v3 ok' || :)" -ge 1 ] && ok "LK v3 at 0x3120000" || bad "LK v3"
 [ "$(dd if="$L" bs=512 skip=$((0x3180000 / 512)) count=1 status=none | head -c 8)" = 'ANDROID!' ] && ok "boot image at 0x3180000" || bad "boot image"
 N=$(basename "$L")
 for want in "3 Y2ROOT 79324c69-6e75-4801-8000-000000000101" "5 Y2MEDIA 79324c69-6e75-4801-8000-000000000103" "6 Y2DATA 79324c69-6e75-4801-8000-000000000102"; do

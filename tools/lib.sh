@@ -11,9 +11,10 @@ check_disk() {  # dev min_gib
     [ "$(cat "/sys/block/$(basename "$1")/removable" 2>/dev/null)" = 1 ] || case $(basename "$1") in
         loop*|mmcblk*) ;; *) echo "WARNING: $1 does not report itself as removable; make sure it is the SD card" ;; esac
     [ $(( $(sectors "$1") / 2097152 )) -ge "$2" ] || die "$1 is smaller than $2 GiB"
-    if findmnt -rno SOURCE | grep -q "^$1"; then die "$1 has mounted partitions; unmount them first"; fi
+    # grep -c reads all input: with pipefail, an early-exiting grep -q can turn a match into a failure
+    if [ "$(findmnt -rno SOURCE | grep -c "^$1" || :)" -gt 0 ]; then die "$1 has mounted partitions; unmount them first"; fi
 }
-has_v1_preloader() { dd if="$1" bs=1M count=1 status=none | grep -aq 'SD-LK PRELOADER v1'; }
+has_v1_preloader() { [ "$(dd if="$1" bs=1M count=1 status=none | grep -ac 'SD-LK PRELOADER v1' || :)" -ge 1 ]; }
 confirm() { read -rp "$1 Type YES to continue: " a; [ "$a" = YES ] || die "aborted"; }
 # write a file into the disk at a sector, then read it back and compare
 write_at() {  # file dev sector [sparse]
