@@ -32,18 +32,26 @@ read the CSD over the kernel's `/sys/class/mmc_host/*/mmc*/csd` (bit 13 of the 1
 
 ## Test pads and the debug UART
 
+![The Y2's board with the back cover off: TX and RX pads above the screw left of the USB-C port](images/board-overview.jpg)
+
+The **UART pads are labelled `TX` and `RX`** on the silkscreen: two small round pads above the screw
+to the left of the USB-C port, below the speaker wires (`SPK`). They idle at 1.8 V.
+
+Right of them, between the USB-C port and the small flex connector, is a cluster of eight unlabelled
+test pads (A–H in the close-up below). Pad H is a handy 1.8 V reference for the level shifter:
+
 ![Test pads A–H between the USB-C port and the small flex connector](images/testpads-labelled.jpg)
 
-The pad cluster sits between the USB-C port and the small flex connector. Measured on the tested
-unit with the Y2 running:
+Measured on the tested unit with the Y2 running:
 
 | Pad | Voltage | Use |
 | --- | --- | --- |
 | A, B, C, D, F | 0 V | |
 | E, G | 2.7 V | |
 | H | 1.8 V | a real 1.8 V supply (1.80 → 1.77 V under 10.5 kΩ): reference for a level shifter |
-| TX / RX | 1.8 V idle | TODO: which letters |
 | GND | | USB-C shell, or the tinned tab next to pad C |
+
+TX and RX are the Y2's own: TX goes to the adapter's RX and the other way round.
 
 A 3.3 V USB-UART (an RP2040 with debugprobe firmware works) needs a level shifter such as a
 TXS0108E: VA = 1.8 V (pad H), VB = 3.3 V, and **OE tied to VA** (a floating OE passes nothing).
