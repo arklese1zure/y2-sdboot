@@ -2,13 +2,14 @@
 # Install Y2 Reborn (Y2Linux) on an SD card for a Y2 whose eMMC can no longer be written.
 #
 #   sudo roms/reborn/install.sh /dev/sdX --dumps DIR --package DIR \
-#        [--system-img FILE] [--ssh-key FILE.pub] [--factory FILE]
+#        [--system-img FILE] [--ssh-key FILE.pub] [--factory FILE] [--logo FILE]
 #
 #   --dumps      boot1.bin and user96.bin from your own Y2 (docs/dumping.md)
 #   --package    the unpacked Y2Linux release (BOOTIMG.img, Y2ROOT.img, Y2DATA.img, manifest.json)
 #   --system-img stock Innioasis system.img: Reborn imports the Wi-Fi/Bluetooth firmware from it
 #   --ssh-key    public key for root SSH over USB (Reborn's own build ships without one)
 #   --factory    y2-factory-sd (roms/reborn/factory/build.sh): needed for Wi-Fi/Bluetooth
+#   --logo       boot logo for LK (tools/mklogo.py; e.g. a stock logo.bin): default is your eMMC's own
 #
 # Card layout (sectors of 512 bytes). Partition numbers and positions are the tested ones:
 #   0 .. 128 MiB   boot region: SDMMC_BOOT header + patched preloader, MBR, the eMMC's first
@@ -26,12 +27,12 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); TOP=$(cd "$HERE/../.." && pwd)
 . "$TOP/tools/lib.sh"
 
-DEV=${1:-}; [ -n "$DEV" ] && shift || die "usage: $0 /dev/sdX --dumps DIR --package DIR [--system-img F] [--ssh-key F] [--factory F]"
-DUMPS= PKG= SYSIMG= SSHKEY= FACTORY=
+DEV=${1:-}; [ -n "$DEV" ] && shift || die "usage: $0 /dev/sdX --dumps DIR --package DIR [--system-img F] [--ssh-key F] [--factory F] [--logo F]"
+DUMPS= PKG= SYSIMG= SSHKEY= FACTORY= LOGO=
 while [ $# -gt 0 ]; do
     case $1 in
     --dumps) DUMPS=$2; shift 2 ;; --package) PKG=$2; shift 2 ;;
-    --system-img) SYSIMG=$2; shift 2 ;; --ssh-key) SSHKEY=$2; shift 2 ;; --factory) FACTORY=$2; shift 2 ;;
+    --system-img) SYSIMG=$2; shift 2 ;; --ssh-key) SSHKEY=$2; shift 2 ;; --factory) FACTORY=$2; shift 2 ;; --logo) LOGO=$2; shift 2 ;;
     *) die "unknown option $1" ;;
     esac
 done
@@ -43,6 +44,7 @@ done
 [ -z "$SYSIMG" ] || [ -f "$SYSIMG" ] || die "missing $SYSIMG"
 [ -z "$SSHKEY" ] || grep -q '^ssh-' "$SSHKEY" || die "$SSHKEY is not an SSH public key"
 [ -z "$FACTORY" ] || [ -f "$FACTORY" ] || die "missing $FACTORY"
+[ -z "$LOGO" ] || python3 -I "$TOP/tools/mklogo.py" --check "$LOGO" || die "$LOGO is not a usable boot logo"
 VER=$(sed -n 's/.*"release_version": *"\([^"]*\)".*/\1/p' "$PKG/manifest.json" | head -1)
 [ "$VER" = 1.0.0-beta.9.3.46 ] || echo "WARNING: Y2Linux $VER is untested here (tested: 1.0.0-beta.9.3.46). The boot image patch checks its anchors; Internal Storage needs y2-platform offsets for this version (docs/roms/reborn.md)."
 [ "$(stat -c %s "$PKG/Y2ROOT.img")" = $((1048576 * 512)) ] || die "Y2ROOT.img is not 512 MiB"
@@ -89,6 +91,7 @@ echo "== boot region"
 wipefs -a "$DEV" >/dev/null 2>&1 || :
 write_at "$W/bootarea.bin" "$DEV" 0
 write_at "$DUMPS/user96.bin" "$DEV" $((0x880000 / 512))
+[ -z "$LOGO" ] || write_at "$LOGO" "$DEV" $((0x5800000 / 512))
 write_at "$W/lk-sd-v3.bin" "$DEV" $((0x3120000 / 512))
 write_at "$W/boot.img" "$DEV" $((0x3180000 / 512))
 echo "== Y2ROOT, Y2DATA, Y2MEDIA"

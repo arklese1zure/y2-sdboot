@@ -22,6 +22,7 @@ sudo roms/reborn/install.sh /dev/sdX --dumps dumps --package <unpacked Y2Linux r
   `system.img` over USB into the "Firmware" storage.
 - `--factory`: the patched factory tool (below). Without it, Wi-Fi and Bluetooth don't start.
 - `--ssh-key`: Reborn's public build has no SSH key; this one gives you root SSH over USB.
+- `--logo`: a boot logo instead of your eMMC's own ([boot-logo.md](../boot-logo.md)).
 
 The script builds everything in a temporary folder first, shows the plan and asks for `YES`, then
 writes and reads back every piece. It needs a card of 16 GB or more.

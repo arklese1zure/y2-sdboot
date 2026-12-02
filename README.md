@@ -59,6 +59,7 @@ it) and pressing reset. **Keep the card in** once the eMMC is dead: without it t
 - [How it works](docs/how-it-works.md): BootROM SD boot, the preloader and LK patches, the card layout
 - [Hardware](docs/hardware.md): board facts, debug UART pads, the eMMC write-protect
 - [Dumping the eMMC](docs/dumping.md)
+- [Boot logo](docs/boot-logo.md): the stock logo or your own picture
 - ROMs: [Y2 Reborn](docs/roms/reborn.md) · [Alpine](docs/roms/alpine.md) · [Adding a ROM](docs/adding-a-rom.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Contributing and bug reports](CONTRIBUTING.md)
@@ -69,6 +70,7 @@ it) and pressing reset. **Keep the card in** once the eMMC is dead: without it t
 | --- | --- |
 | `tools/build_bootchain.py` | Builds the patched preloader (v1) and LK (v3) from your dumps; `--check` only identifies them |
 | `tools/flash_boot.sh` | Writes a boot image into the card's BOOTIMG slot (switch ROMs, update) |
+| `tools/mklogo.py`, `tools/flash_logo.sh` | Boot logo: inspect it, make a custom one, write it to a card |
 | `tools/lib.sh` | Shared safety checks for the card scripts |
 | `tools/uartlog.py`, `tools/tether_pl.py` | Serial console logger; RAM-only tethered boot through the BootROM |
 | `tools/re/` | Small reverse-engineering helpers (Thumb disassembly, PC-relative string references) |

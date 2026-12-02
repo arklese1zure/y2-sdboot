@@ -14,7 +14,7 @@ Without a serial console, the screen and USB tell you how far the boot got:
 **The boot logo is your eMMC's.** LK draws the LOGO partition, which comes from the copy of your
 own eMMC (card offset 0x5800000), so you see whatever your Y2 showed before: the Innioasis logo, or
 a custom ROM's (for example Classy's) if one was installed. Nothing in this repository contains a
-logo; the ROM's own splash follows once its kernel starts.
+logo; the ROM's own splash follows once its kernel starts. To change it, see [boot-logo.md](boot-logo.md).
 
 After an LK hang the card can be left in a state the BootROM can't read (`System halt!`): take the
 card out, put it back, then press reset. After `System halt!` only reset (or a long power press)
