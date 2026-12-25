@@ -5,12 +5,13 @@
 Its installer writes to the eMMC, which is exactly what a dead eMMC can't take. `roms/reborn/`
 installs it onto the card instead and patches the few places that insist on the eMMC.
 
-Tested: **Y2Linux 1.0.0-beta.9.3.46** on one unit, with a 32 GB card.
+Tested: **Y2Linux 1.0.0-beta.9.3.46** (installed) and **9.3.71** (updated with `update.sh`) on one
+unit, with a 32 GB card. **Updating:** [reborn-update.md](reborn-update.md); don't use Software Update.
 
 ## Install
 
 ```sh
-roms/reborn/factory/build.sh                      # once: builds roms/reborn/factory/build/y2-factory-sd
+roms/reborn/factory/build.sh --package <unpacked Y2Linux release>   # builds roms/reborn/factory/build/y2-factory-sd
 sudo roms/reborn/install.sh /dev/sdX --dumps dumps --package <unpacked Y2Linux release> \
      --system-img <stock system.img> --factory roms/reborn/factory/build/y2-factory-sd \
      --ssh-key ~/.ssh/id_ed25519.pub
@@ -81,20 +82,17 @@ it needs exactly one filesystem on the card, which a system card can't offer.)
 So the card has a real `Y2MEDIA` at sector 3742720, and at every boot `y2_sd_media` copies
 `y2-platform` into RAM, changes three literals, and bind-mounts the copy over the original:
 
-| Offset (9.3.46) | Literal | Becomes |
-| --- | --- | --- |
-| 3901755 | `11230000.mmc` (Y2Media's controller) | `11240000.mmc` |
-| 4279825 | `11230000.mmc` (`EMMC_CONTROLLER`: volume checks) | `11240000.mmc` |
-| 3868032 | `11460608` (Y2Media's size) | the partition's size (8 digits) |
+| Offset 9.3.46 | Offset 9.3.71 | Literal | Becomes |
+| --- | --- | --- | --- |
+| 3901755 | 3919539 | `11230000.mmc` (Y2Media's controller) | `11240000.mmc` |
+| 4279825 | 4297985 | `11230000.mmc` (`EMMC_CONTROLLER`: volume checks) | `11240000.mmc` |
+| 3868032 | 3885496 | `11460608` (Y2Media's size) | the partition's size (8 digits) |
 
-Y2ROOT itself is never written. It only patches a `y2-platform` with the known SHA-256; after a
-Reborn update the shipped program runs unchanged, Internal Storage disappears (your music stays on
-the card), and the new version's offsets need adding to the `case` in `y2-storage-sd`. Find them
-with:
-
-```sh
-grep -abo '11230000\.mmc\|11460608' y2-platform     # skip the one in a newline-separated word list
-```
+Y2ROOT itself is never written. It only patches a `y2-platform` whose SHA-256 is listed in
+`y2-storage-sd`; any other runs unchanged and Internal Storage disappears (your music stays on the
+card). `roms/reborn/find_offsets.py <package>` finds the offsets of a new release
+([reborn-update.md](reborn-update.md#a-new-release)), and `install.sh`/`update.sh` refuse a release
+that isn't listed.
 
 Side effects of the controller swap: `/` and `/data` show as `Ready` instead of
 `Failed (wrong controller)` in `y2-platform status storage`, and the status no longer lists the
@@ -113,9 +111,10 @@ sync below uses it. The scripts live on Y2DATA, so they survive Reborn updates.
 through `/` and `/data` being its partitions, which fails on an SD boot
 (`mounted production eMMC identity/geometry mismatch`). `factory-sd.patch` adds a fallback: the whole
 MMC disk on the eMMC controller with the exact production size, opened read-only.
-`factory/build.sh` builds it reproducibly (static, ARMv7, against an Alpine sysroot; no root needed).
-The installer puts it at `/usr/sbin/y2-factory` (original kept as `y2-factory.orig`).
-**Reborn updates replace Y2ROOT: install it again afterwards.**
+`factory/build.sh --package <release>` builds it from that release's source (static, ARMv7, against
+an Alpine sysroot; no root needed) and records the commit in `y2-factory-sd.commit`; the scripts
+refuse a build for another release. The installer puts it at `/usr/sbin/y2-factory` (original kept
+as `y2-factory.orig`); `update.sh` does it again after replacing Y2ROOT.
 
 ## Music sync with Syncthing (optional)
 
@@ -129,5 +128,7 @@ a sync it asks Reborn to rescan. See [roms/reborn/y2sd/README.md](../../roms/reb
 - Bluetooth audio: upstream has qualified only some headphones; others may need the SBC codec
   (and Wi-Fi off while testing).
 - Cards under 16 GB: no Internal Storage (the size must have 8 digits). Not supported by the installer.
-- Untested: Y2Linux releases other than 9.3.46, cards over 32 GB, a fresh install with
+- Software Update (OTA) can't run from the card: update with `update.sh`
+  ([reborn-update.md](reborn-update.md)).
+- Untested on a Y2: Y2Linux releases other than 9.3.46 and 9.3.71, cards over 32 GB, a fresh install with
   `install.sh` on a second unit. Reports welcome.

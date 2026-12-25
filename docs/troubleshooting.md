@@ -25,9 +25,10 @@ helps; replugging USB doesn't.
 - **Two "Y2Linux Y2" devices in the file manager, both inaccessible / "file transfer interrupted":**
   no MTP storage is available, usually Internal Storage. Over SSH: `dmesg | grep Y2SD-MEDIA` and
   `y2-platform internal-media status`. `unknown y2-platform` means a Reborn version this project has
-  no offsets for yet.
+  no offsets for yet ([adding them](roms/reborn-update.md#a-new-release)).
 - **Wi-Fi/Bluetooth never come up:** firmware not imported (clock behind, see the Reborn page), or
-  `y2-factory` not replaced (after every Reborn update). `/data/logs/system.log` shows which.
+  `y2-factory` not replaced (`update.sh` does it; a manual Y2ROOT write doesn't). `/data/logs/system.log`
+  shows the firmware import, `/run/y2/connectivity.log` the factory tool (`y2-factory: SD boot: using ...`).
 - **USB network dead on first boot:** power off, unplug, power on, plug in. A dead link shows as
   `rx_packets` staying 0 on the PC's interface.
 

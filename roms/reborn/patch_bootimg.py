@@ -10,6 +10,10 @@ The kernel blob (MTK KERNEL header + zImage + DTB) is not touched.
 """
 import gzip, hashlib, os, struct, sys
 here = os.path.dirname(os.path.abspath(__file__))
+# upstream sbin/y2-storage versions that y2-storage-sd was compared against
+KNOWN_Y2_STORAGE = {
+    '5d113b795ec52b979c2223c96c8015786f1016488ff12dc407c28e64544648a1',  # 1.0.0-beta.9.3.46 .. 9.3.71
+}
 src, out = sys.argv[1], sys.argv[2]
 repl = dict(a.split('=', 1) for a in sys.argv[3:]) or {'sbin/y2-storage': os.path.join(here, 'y2-storage-sd')}
 d = open(src, 'rb').read()
@@ -31,6 +35,12 @@ while True:
     dstart = o + 110 + nsize; dstart += -dstart % 4
     data = arc[dstart:dstart + fsize]
     nxt = dstart + fsize; nxt += -nxt % 4
+    if name == 'sbin/y2-storage' and name in repl:
+        # y2-storage-sd is a full copy of upstream's file plus the SD parts. Replacing a version
+        # we have not compared would drop upstream's changes: compare, update y2-storage-sd, add it.
+        sha = hashlib.sha256(data).hexdigest()
+        assert sha in KNOWN_Y2_STORAGE, ('upstream sbin/y2-storage %s is new: diff it against '
+                                         'y2-storage-sd before using this release' % sha)
     if name in repl:
         data = open(repl[name], 'rb').read(); f[6] = len(data); done.add(name)
         print('replaced', name, len(data), 'bytes')

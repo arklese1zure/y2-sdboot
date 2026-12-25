@@ -43,7 +43,7 @@ y2_find_partition() {
 # Y2MEDIA partition at that start, init calls this with the new root mounted: it copies the
 # known y2-platform to /run, swaps the eMMC controller name for the SD one (two places) and its
 # Y2MEDIA size for this partition's (8 digits), and bind-mounts the copy over the original.
-# Y2ROOT itself is never written. An unknown y2-platform (after an update) or anything
+# Y2ROOT itself is never written. An unknown y2-platform (a release not listed below) or anything
 # unexpected leaves the shipped binary in place: no Internal Storage, nothing else changes.
 y2_sd_media() {
     # The ramdisk links only some busybox applets: call the others through busybox.
@@ -66,6 +66,9 @@ y2_sd_media() {
     case "$sum" in
     c152cf2d9ff4ad5d818d3e63013fdd5d85c1b14e3cf3fe6c3a21bb8ae8d9dc3e)   # 1.0.0-beta.9.3.46
         at_part=3901755 at_ctl=4279825 at_size=3868032 ;;
+    3255d54bf0b1707847696fe7d43608237b22bed1a70d210e6b9ea6fc68da8d8d)   # 1.0.0-beta.9.3.71
+        at_part=3919539 at_ctl=4297985 at_size=3885496 ;;
+    # new release: roms/reborn/find_offsets.py <package> prints the entry to add here
     *) echo "Y2SD-MEDIA: unknown y2-platform $sum, left off" > /dev/kmsg; return 0 ;;
     esac
     cp "$bin" "$out" || return 0

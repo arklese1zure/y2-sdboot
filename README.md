@@ -13,7 +13,7 @@ What you get on a working card:
 
 | ROM | Status | What works |
 | --- | --- | --- |
-| [Y2 Reborn](https://github.com/SchulzCode/Y2Reborn) (Y2Linux 1.0.0-beta.9.3.46) | **Works** (tested on one unit) | Playback (speaker, headphones), Wi-Fi, Bluetooth audio (SBC), USB file transfer (MTP "Internal Storage" on the card), charging, optional music sync with Syncthing |
+| [Y2 Reborn](https://github.com/SchulzCode/Y2Reborn) (Y2Linux 1.0.0-beta.9.3.71; 9.3.46) | **Works** (tested on one unit) | Playback (speaker, headphones), Wi-Fi, Bluetooth audio (SBC; AAC on 9.3.71), USB file transfer (MTP "Internal Storage" on the card), charging, optional music sync with Syncthing |
 | Alpine Linux (the Y2's stock kernel 3.4 + a tiny ramdisk) | Experimental | Shell over USB serial/SSH, wheel menu; no sound or Wi-Fi |
 | Stock Android (Classy / Innioasis ROM) | Not supported | Its system lives on the eMMC; help welcome |
 
@@ -45,14 +45,18 @@ it) and pressing reset. **Keep the card in** once the eMMC is dead: without it t
 1. **Dump your eMMC** with mtkclient: [docs/dumping.md](docs/dumping.md) (about 5 minutes).
 2. **Check the dumps** against the patches:
    `python3 tools/build_bootchain.py --boot1 dumps/boot1.bin --user dumps/user96.bin --check`
-3. **Build the factory tool** (Wi-Fi/Bluetooth on an SD-booted unit): `roms/reborn/factory/build.sh`
+3. **Build the factory tool** (Wi-Fi/Bluetooth on an SD-booted unit), for the release you install:
+   `roms/reborn/factory/build.sh --package Y2Linux-<version>-first-install`
 4. **Install** onto the card (everything on it is erased):
 
    ```sh
-   sudo roms/reborn/install.sh /dev/sdX --dumps dumps --package Y2Linux-1.0.0-beta.9.3.46-first-install \
+   sudo roms/reborn/install.sh /dev/sdX --dumps dumps --package Y2Linux-<version>-first-install \
         --system-img system.img --factory roms/reborn/factory/build/y2-factory-sd --ssh-key ~/.ssh/id_ed25519.pub
    ```
 5. Put the card in the Y2, press reset, and follow [docs/roms/reborn.md](docs/roms/reborn.md).
+
+Later releases: update the card with `roms/reborn/update.sh`, which keeps music and settings
+([docs/roms/reborn-update.md](docs/roms/reborn-update.md)). Don't use Reborn's Software Update.
 
 ## Documentation
 
@@ -60,7 +64,7 @@ it) and pressing reset. **Keep the card in** once the eMMC is dead: without it t
 - [Hardware](docs/hardware.md): board facts, debug UART pads, the eMMC write-protect
 - [Dumping the eMMC](docs/dumping.md)
 - [Boot logo](docs/boot-logo.md): the stock logo or your own picture
-- ROMs: [Y2 Reborn](docs/roms/reborn.md) · [Alpine](docs/roms/alpine.md) · [Adding a ROM](docs/adding-a-rom.md)
+- ROMs: [Y2 Reborn](docs/roms/reborn.md) ([updating](docs/roms/reborn-update.md)) · [Alpine](docs/roms/alpine.md) · [Adding a ROM](docs/adding-a-rom.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Contributing and bug reports](CONTRIBUTING.md)
 
@@ -74,7 +78,7 @@ it) and pressing reset. **Keep the card in** once the eMMC is dead: without it t
 | `tools/lib.sh` | Shared safety checks for the card scripts |
 | `tools/uartlog.py`, `tools/tether_pl.py` | Serial console logger; RAM-only tethered boot through the BootROM |
 | `tools/re/` | Small reverse-engineering helpers (Thumb disassembly, PC-relative string references) |
-| `roms/reborn/` | Y2 Reborn: card installer, boot image patcher, SD storage support, factory tool patch, music sync |
+| `roms/reborn/` | Y2 Reborn: card installer and updater, boot image patcher, `y2-platform` offset finder, SD storage support, factory tool patch, music sync |
 | `roms/alpine/` | Alpine: boot image builder (stock kernel + ramdisk), ramdisk, wheel UI |
 
 ## Credits

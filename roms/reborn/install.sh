@@ -8,7 +8,9 @@
 #   --package    the unpacked Y2Linux release (BOOTIMG.img, Y2ROOT.img, Y2DATA.img, manifest.json)
 #   --system-img stock Innioasis system.img: Reborn imports the Wi-Fi/Bluetooth firmware from it
 #   --ssh-key    public key for root SSH over USB (Reborn's own build ships without one)
-#   --factory    y2-factory-sd (roms/reborn/factory/build.sh): needed for Wi-Fi/Bluetooth
+#   --factory    y2-factory-sd (roms/reborn/factory/build.sh --package DIR): needed for Wi-Fi/Bluetooth
+#
+# Already have a card? roms/reborn/update.sh changes only the system and keeps music and settings.
 #   --logo       boot logo for LK (tools/mklogo.py; e.g. a stock logo.bin): default is your eMMC's own
 #
 # Card layout (sectors of 512 bytes). Partition numbers and positions are the tested ones:
@@ -26,6 +28,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); TOP=$(cd "$HERE/../.." && pwd)
 . "$TOP/tools/lib.sh"
+. "$HERE/common.sh"
 
 DEV=${1:-}; [ -n "$DEV" ] && shift || die "usage: $0 /dev/sdX --dumps DIR --package DIR [--system-img F] [--ssh-key F] [--factory F] [--logo F]"
 DUMPS= PKG= SYSIMG= SSHKEY= FACTORY= LOGO=
@@ -38,16 +41,11 @@ while [ $# -gt 0 ]; do
 done
 need_root
 [ -n "$DUMPS" ] && [ -n "$PKG" ] || die "--dumps and --package are required"
-for f in "$DUMPS/boot1.bin" "$DUMPS/user96.bin" "$PKG/BOOTIMG.img" "$PKG/Y2ROOT.img" "$PKG/Y2DATA.img" "$PKG/manifest.json"; do
-    [ -f "$f" ] || die "missing $f"
-done
+for f in "$DUMPS/boot1.bin" "$DUMPS/user96.bin"; do [ -f "$f" ] || die "missing $f"; done
 [ -z "$SYSIMG" ] || [ -f "$SYSIMG" ] || die "missing $SYSIMG"
 [ -z "$SSHKEY" ] || grep -q '^ssh-' "$SSHKEY" || die "$SSHKEY is not an SSH public key"
-[ -z "$FACTORY" ] || [ -f "$FACTORY" ] || die "missing $FACTORY"
 [ -z "$LOGO" ] || python3 -I "$TOP/tools/mklogo.py" --check "$LOGO" || die "$LOGO is not a usable boot logo"
-VER=$(sed -n 's/.*"release_version": *"\([^"]*\)".*/\1/p' "$PKG/manifest.json" | head -1)
-[ "$VER" = 1.0.0-beta.9.3.46 ] || echo "WARNING: Y2Linux $VER is untested here (tested: 1.0.0-beta.9.3.46). The boot image patch checks its anchors; Internal Storage needs y2-platform offsets for this version (docs/roms/reborn.md)."
-[ "$(stat -c %s "$PKG/Y2ROOT.img")" = $((1048576 * 512)) ] || die "Y2ROOT.img is not 512 MiB"
+check_package "$PKG" "$FACTORY"
 
 check_disk "$DEV" 14
 P1S=262144;  P1N=131072
@@ -120,13 +118,7 @@ for p in 1 2 3 5 6; do [ -b "$(part "$DEV" $p)" ] || die "$(part "$DEV" $p) miss
 mkfs.vfat -F 32 -n Y2SD "$(part "$DEV" 1)" >/dev/null
 mkfs.ext4 -F -q -L y2root -O ^metadata_csum,^metadata_csum_seed,^orphan_file,^64bit "$(part "$DEV" 2)"
 
-if [ -n "$FACTORY" ]; then
-    echo "== y2-factory-sd -> Y2ROOT /usr/sbin/y2-factory (original kept as y2-factory.orig)"
-    mount -t ext4 "$(part "$DEV" 3)" "$W/m"
-    [ -e "$W/m/usr/sbin/y2-factory.orig" ] || mv "$W/m/usr/sbin/y2-factory" "$W/m/usr/sbin/y2-factory.orig"
-    install -m 755 -o 0 -g 0 "$FACTORY" "$W/m/usr/sbin/y2-factory"
-    umount "$W/m"
-fi
+[ -z "$FACTORY" ] || install_factory "$(part "$DEV" 3)" "$FACTORY" "$W/m"
 if [ -n "$SYSIMG" ] || [ -n "$SSHKEY" ]; then
     mount -t ext4 "$(part "$DEV" 6)" "$W/m"
     if [ -n "$SYSIMG" ]; then
