@@ -2,13 +2,18 @@
 
 A card made by `roms/reborn/install.sh` is updated from a PC with `roms/reborn/update.sh`. It
 replaces the system and keeps your music, settings, Bluetooth pairings, Wi-Fi networks and SSH key.
-**Don't use Reborn's own Software Update** on an SD-booted Y2 (below).
+Reborn's own Software Update can't work from the card, so the boot image turns it off (below).
 
 Tested: **9.3.46 → 9.3.71** on one unit (32 GB card). Afterwards the music and Internal Storage,
 Wi-Fi, Bluetooth audio (AAC, SOUNDPEATS Air4), SSH (same key, same host key) and the music sync
 services all worked.
 
-## Don't use Software Update (OTA)
+## Why Software Update (OTA) is off
+
+On the card, Settings → System → Software Update says **"Updates Are Installed with a Computer"**
+and offers no check, download or install. That is Reborn's own page for a platform without OTA:
+at every boot, `y2_sd_no_ota` sets capability `ota` to not enabled
+([how](reborn.md#software-update-off-y2_sd_no_ota)); `dmesg | grep Y2SD-OTA` shows it.
 
 Reborn's Software Update can't work on the card, and it isn't harmless to try:
 
@@ -23,8 +28,8 @@ Reborn's Software Update can't work on the card, and it isn't harmless to try:
    That can't be ruled out without Y2Linux's source.
 
 At best it refuses ("RECOVERY holds no Y2 recovery image" or "needs a computer"). At worst it
-leaves a boot request for a recovery that can't start. If the Y2 ever offers **Update Now**, don't
-press it.
+leaves a boot request for a recovery that can't start. If the Y2 ever offers **Update Now** (on a
+boot image without the hook, or if `dmesg` says `Software Update left on`), don't press it.
 
 ## What an update changes
 
@@ -90,7 +95,7 @@ You need the card in a card reader on a Linux PC, and the new release's **first-
 
   ```sh
   cat /etc/y2linux/versions.json            # the new release_version
-  dmesg | grep Y2SD                         # "y2-platform patched for ...", services added
+  dmesg | grep Y2SD                         # "y2-platform patched for ...", services added, OTA off
   y2-platform internal-media status         # Internal Storage ready
   cat /run/y2/factory/ready                 # version=1 ... (the factory tool finished)
   grep y2-factory /run/y2/connectivity.log  # "SD boot: using /dev/mmcblkN (eMMC controller ...)"
@@ -110,7 +115,7 @@ Music and settings aren't touched. Keep the backup until the new version has run
 
 ## A new release
 
-Each release needs three things checked before `update.sh` (or `install.sh`) accepts it. The
+Each release needs four things checked before `update.sh` (or `install.sh`) accepts it. The
 scripts stop at the first one that is missing.
 
 1. **`y2-platform` offsets.** At boot, `y2_sd_media` patches three literals in `y2-platform` (see
@@ -132,6 +137,10 @@ scripts stop at the first one that is missing.
    source and fails if it no longer applies. Read upstream's changes to the file anyway: from
    9.3.46 to 9.3.71 they changed how a non-empty NVRAM backup is handled (Y2Reborn #286). That
    doesn't touch our fallback, but the 9.3.46 binary would miss it.
+
+4. **`capabilities.json`.** `y2_sd_no_ota` needs exactly one `"enabled": true,` line in its `"ota"`
+   entry (2-space JSON indentation). The scripts stop if the release's file differs; adapt the
+   `awk` in `y2-storage-sd` and `common.sh` together.
 
 After a successful run on a Y2, add the release to `TESTED_VERSIONS` in `roms/reborn/common.sh`.
 

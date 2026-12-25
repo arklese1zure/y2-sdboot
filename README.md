@@ -56,7 +56,7 @@ it) and pressing reset. **Keep the card in** once the eMMC is dead: without it t
 5. Put the card in the Y2, press reset, and follow [docs/roms/reborn.md](docs/roms/reborn.md).
 
 Later releases: update the card with `roms/reborn/update.sh`, which keeps music and settings
-([docs/roms/reborn-update.md](docs/roms/reborn-update.md)). Don't use Reborn's Software Update.
+([docs/roms/reborn-update.md](docs/roms/reborn-update.md)). Reborn's Software Update is turned off on the card.
 
 ## Documentation
 

@@ -119,3 +119,30 @@ EOS
         echo 'Y2SD-SERVICES: bind mount failed, services not added' > /dev/kmsg
     fi
 }
+
+# Y2 SD-boot: no Software Update. Reborn's OTA installs through the RECOVERY image, which on the
+# card is whatever the eMMC held (usually stock Android recovery), and y2-platform sees the SD
+# controller as the eMMC: it must not run. With capability "ota" not enabled, Reborn's Software
+# Update page says "Updates Are Installed with a Computer" and offers no check, download or
+# install. init calls this with the new root mounted: /etc/y2linux/capabilities.json is copied
+# to /run/y2, the one "enabled" of the "ota" entry is set to false, and the copy is bind-mounted
+# over the original. Y2ROOT is never written; an unexpected file is left alone. Update the card
+# from a computer with roms/reborn/update.sh instead.
+y2_sd_no_ota() {
+    bb=/bin/busybox
+    src=$1/etc/y2linux/capabilities.json out=/run/y2/capabilities-sd.json
+    [ -f "$src" ] || return 0
+    if $bb awk '
+        /^    "ota": \{$/ { ota = 1 }
+        ota && /^      "enabled": true,$/ { sub(/true/, "false"); n++; ota = 0 }
+        ota && /^    \}/ { ota = 0 }
+        { print }
+        END { if (n != 1) exit 1 }' "$src" > "$out" &&
+       mount --bind "$out" "$src"; then
+        mount -o remount,bind,ro "$src" 2>/dev/null || :
+        echo 'Y2SD-OTA: Software Update turned off (update the card with update.sh)' > /dev/kmsg
+    else
+        $bb rm -f "$out"
+        echo 'Y2SD-OTA: capabilities.json not as expected, Software Update left on' > /dev/kmsg
+    fi
+}

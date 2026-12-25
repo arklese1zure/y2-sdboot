@@ -18,6 +18,12 @@ check_package() {
     # Internal Storage only works for a y2-platform listed in y2-storage-sd (patched at boot)
     sum=$(debugfs -R 'cat /usr/sbin/y2-platform' "$pkg/Y2ROOT.img" 2>/dev/null | sha256sum | cut -d' ' -f1)
     grep -q "^    $sum)" "$HERE/y2-storage-sd" || die "y2-platform of $VER ($sum) is not in y2-storage-sd: without it Internal Storage disappears. Add it with roms/reborn/find_offsets.py $pkg"
+    # y2_sd_no_ota (y2-storage-sd) turns Software Update off by editing this file at boot: same edit here
+    debugfs -R 'cat /etc/y2linux/capabilities.json' "$pkg/Y2ROOT.img" 2>/dev/null | awk '
+        /^    "ota": \{$/ { ota = 1 }
+        ota && /^      "enabled": true,$/ { n++; ota = 0 }
+        ota && /^    \}/ { ota = 0 }
+        END { exit n != 1 }' || die "capabilities.json of $VER has a new format: y2_sd_no_ota would leave Software Update on. Adapt it in y2-storage-sd and common.sh"
     if [ -n "$factory" ]; then
         [ -f "$factory" ] || die "missing $factory"
         if [ -f "$factory.commit" ]; then

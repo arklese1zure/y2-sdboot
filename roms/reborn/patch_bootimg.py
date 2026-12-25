@@ -4,8 +4,9 @@
 usage: patch_bootimg.py <package BOOTIMG.img> <out.img> [name=file ...]
 Replaces files inside the ramdisk's newc cpio at the archive level (every other entry,
 including device nodes, is kept byte for byte). Default: sbin/y2-storage <- y2-storage-sd.
-Always: two lines in init, `y2_sd_media /newroot` and `y2_sd_services /newroot` before `y2_stage root_data_mounted` (Internal
-Storage on a Y2MEDIA partition of the card; a no-op without one; needs the y2-storage-sd above).
+Always: three lines in init before `y2_stage root_data_mounted`: `y2_sd_media /newroot` (Internal
+Storage on a Y2MEDIA partition of the card; a no-op without one), `y2_sd_services /newroot` (owner
+services on Y2DATA) and `y2_sd_no_ota /newroot` (Software Update off). They need the y2-storage-sd above.
 The kernel blob (MTK KERNEL header + zImage + DTB) is not touched.
 """
 import gzip, hashlib, os, struct, sys
@@ -47,9 +48,9 @@ while True:
     if name == 'init':                              # Internal Storage on SD (y2_sd_media in y2-storage-sd)
         anchor = b'\ny2_stage root_data_mounted\n'
         assert data.count(anchor) == 1, 'init: root_data_mounted anchor not found exactly once'
-        data = data.replace(anchor, b'\ny2_sd_media /newroot\ny2_sd_services /newroot\ny2_stage root_data_mounted\n')
+        data = data.replace(anchor, b'\ny2_sd_media /newroot\ny2_sd_services /newroot\ny2_sd_no_ota /newroot\ny2_stage root_data_mounted\n')
         f[6] = len(data); done.add(name)
-        print('init: y2_sd_media + y2_sd_services hooks added')
+        print('init: y2_sd_media + y2_sd_services + y2_sd_no_ota hooks added')
     hdr = b'070701' + b''.join(b'%08x' % v for v in f)
     e = hdr + name.encode() + b'\0'; e += b'\0' * (-len(e) % 4) + data; e += b'\0' * (-len(e) % 4)
     outarc += e

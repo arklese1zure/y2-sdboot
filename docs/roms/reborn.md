@@ -70,7 +70,8 @@ Everything is Reborn's own boot image byte for byte, except:
 2. **The device tree's `linux,initrd-end`** is hard-coded to the original ramdisk size, and the
    kernel trusts it over the loader. Every ramdisk change must update it, or the kernel reports
    `Initramfs unpacking failed: read error`. (`Y2_LOGLEVEL=8` also sets a verbose kernel log.)
-3. **Two lines in `init`** call `y2_sd_media` and `y2_sd_services` once root and data are mounted:
+3. **Three lines in `init`** call `y2_sd_media`, `y2_sd_services` and `y2_sd_no_ota` once root and
+   data are mounted:
 
 ### Internal Storage on the card (`y2_sd_media`)
 
@@ -105,6 +106,16 @@ If `/data/y2sd/init.d/` holds executable `S*` scripts, the boot image copies `/e
 adds one entry that runs them (start in order, stop in reverse) and bind-mounts the copy. The music
 sync below uses it. The scripts live on Y2DATA, so they survive Reborn updates.
 
+### Software Update off (`y2_sd_no_ota`)
+
+Reborn's OTA installs through the RECOVERY image, which can't work from the card
+([reborn-update.md](reborn-update.md#why-software-update-ota-is-off)). At every boot the boot image
+copies `/etc/y2linux/capabilities.json` to RAM, sets `"enabled": false` in its `"ota"` entry and
+bind-mounts the copy. Reborn then shows its own "Updates Are Installed with a Computer" page with no
+check, download or install, and no update notices. Y2ROOT is never written. If the file doesn't
+have exactly one `"enabled": true,` line in that entry (a new format), the hook changes nothing and
+logs `Y2SD-OTA: capabilities.json not as expected, Software Update left on`.
+
 ### Wi-Fi and Bluetooth (`factory/`)
 
 `y2-factory` builds the radio configuration from the factory records on the eMMC. It finds the eMMC
@@ -128,7 +139,7 @@ a sync it asks Reborn to rescan. See [roms/reborn/y2sd/README.md](../../roms/reb
 - Bluetooth audio: upstream has qualified only some headphones; others may need the SBC codec
   (and Wi-Fi off while testing).
 - Cards under 16 GB: no Internal Storage (the size must have 8 digits). Not supported by the installer.
-- Software Update (OTA) can't run from the card: update with `update.sh`
-  ([reborn-update.md](reborn-update.md)).
+- Software Update (OTA) can't run from the card, so the boot image turns it off: update with
+  `update.sh` ([reborn-update.md](reborn-update.md)).
 - Untested on a Y2: Y2Linux releases other than 9.3.46 and 9.3.71, cards over 32 GB, a fresh install with
   `install.sh` on a second unit. Reports welcome.
